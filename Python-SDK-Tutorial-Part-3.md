@@ -1,6 +1,4 @@
-# Python SDK Tutorial Part 3
-
-### Adding robustness and performance using the token-bucket algorithm
+# Adding robustness and performance using the token-bucket algorithm
 
 After the above implementation, we have a functionally multi-threaded client that implements basic rate-limiting. However, it isn't very robust nor performant; it is limited to the same number of processing threads as the allotted rate (in requests per second). A more robust and performant approach is to allow for as many processing threads as desired to optimize iowait while still throttling requests in order to maintain a consistent rate. To implement this approach, we can easily leverage the [token bucket algorithm](https://en.wikipedia.org/wiki/Token_bucket), which was designed for the similar network bandwidth limiting concept.
 
