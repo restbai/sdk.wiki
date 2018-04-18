@@ -3,3 +3,5 @@
 2. [Python SDK Tutorial - Part 1](https://github.com/restbai/sdk/wiki/Python-SDK-Tutorial-Part-1)
 3. [Python SDK Tutorial - Part 2](https://github.com/restbai/sdk/wiki/Python-SDK-Tutorial-Part-2)
 4. [Python SDK Tutorial - Part 3](https://github.com/restbai/sdk/wiki/Python-SDK-Tutorial-Part-3)
+###### SDK - Image Resize Tutorial
+1. [Image Resize Tutorial](https://github.com/restbai/sdk/wiki/Image-Resize-Tutorial)
