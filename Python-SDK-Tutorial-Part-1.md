@@ -28,7 +28,7 @@ This is the context for our API. It contains `/vision` in the path followed by a
 ```
 predict
 ```
-This is the API endpoint which allows the user to use every Computer Vision solution that Restb.ai has.
+This is the API endpoint which allows the user to use a single Computer Vision solution that Restb.ai has. We'll see how to use multiple solutions at the same time in the future.
 
 4. Parameters:
 ```
@@ -85,7 +85,7 @@ Once the above folders and files are created, we are ready to starting writing s
 __URL_EU = 'https://api-eu.restb.ai'
 __URL_US = 'https://api-us.restb.ai'
 __ENDPOINT = '/vision/v2/predict'
-__ENDPOINT_MULTIPREDICT = '/vision/v2/multipredict'
+__ENDPOINT_MULTIPREDICT = '/vision/v2/multipredict'  # We'll talk more about this later
 __MODELS = [
     'real_estate_global_v2',
     're_styles',
@@ -193,4 +193,4 @@ All that this script does is serve to function as our main executable which runs
 python3 -m restb.examples.run
 ```
 
-And that's it! At this point, you have a functional client that can successfully integrate with our API! Navigate onwards to [part 2](https://github.com/restbai/sdk/wiki/Python-SDK-Tutorial-Part-2) to learn how to enhance this basic client with concurrent rate limiting.
+And that's it! At this point, you have a functional client that can successfully integrate with our API calling a single solution! Navigate onwards to [part 2](https://github.com/restbai/sdk/wiki/Python-SDK-Tutorial-Part-2) to learn how to use multiple solutions at the same time with just one API request.

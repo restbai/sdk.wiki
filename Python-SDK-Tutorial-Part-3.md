@@ -1,96 +1,119 @@
-# Adding robustness and performance using the token-bucket algorithm
+# Creating a simple rate limited client
 
-After the above implementation, we have a functionally multi-threaded client that implements basic rate-limiting. However, it isn't very robust nor performant; it is limited to the same number of processing threads as the allotted rate (in requests per second). A more robust and performant approach is to allow for as many processing threads as desired to optimize iowait while still throttling requests in order to maintain a consistent rate. To implement this approach, we can easily leverage the [token bucket algorithm](https://en.wikipedia.org/wiki/Token_bucket), which was designed for the similar network bandwidth limiting concept.
+Now that we have implemented the minimum necessary to make individual requests, let's enhance it by adding a multi-threaded, concurrent implementation of our python client. Restb.ai's API allows up to a single request per second (rps) by default, but also offers higher concurrency (*`n`* requests per second) as a premium service. Regardless, it is a good idea to implement a multi-threaded approach even if accessing our API at 1 rps.
 
-For the token-bucket implementation, start by copying the existing `rate_limiting_simple.py` script to `rate_limiting_robust.py`. Now let's add a variable to represent the number of waiting threads per processing thread:
+One of the scenarios that must be dealt with now is dealing with the `429` 'Too Many Requests' HTTP response code. If your client receives this as a response from our API Gateway server (APIGW), then that means your client has exceeded the allotted concurrency for your account, and your client has to retry the request later.
+
+To begin, let's create a new example client `restb/examples/rate_limiting_simple.py`:
 ```python
-...
+import json
+import time
+import multiprocessing.dummy as mp
+
+from restb.sdk import *
+from restb.sdk.api import service
+
+
 # set allotted number of requests per second
 # this is defined here as it could be retrieved through some external mechanism
 __requests_per_second = 4
-__waiting_threads = 10
-...
-```
 
-Next, let's add our new token-bucket concurrency control constructs:
-```python
-...
-    # 3. Define concurrency specific objects
-    # stats objects
-    lock_stats = mp.Lock()
-    counter = mp.Value('i', 0)
-    avg_req_time = mp.Value('f', 0)
-    time_start = mp.Value('f', 999999999999999)
-    time_end = mp.Value('f', 0)
-    # concurrency control objects
-    lock_bucket = mp.Lock()
-    bucket = mp.Queue()
-    # pre-seed bucket
-    for i in range(__requests_per_second):
-        bucket.put('token')
-...
-```
-In addition to the previously added stats objects, we are now adding multiprocessing constructs for the purpose of rate limiting. The `Queue` object acts as the bucket, with a `Lock` to gate modifications to its contents. We also pre-seed the bucket with tokens here.
 
-Now let's define a new function that will act as our bucket-refilling thread. In a nutshell, the way the token-bucket algorithm works is that multiple threads take tokens from the bucket in order to run, while a separate thread replenishes tokens into the bucket at a pre-defined rate (in this case, a rate of *`n`* tokens per seconds, which corresponds to the *`n`* requests per second rate). Let's call this function `bucket_refill_thread`:
-```python
-def bucket_refill_thread(lock_bucket, bucket):
+# lambda helper for getting current time in millis
+now_millis = lambda: int(round(time.time() * 1000))
+
+
+def image_process_thread(url, client_key, queue, results):
     while True:
-        # (re-)establish parameters
-        interval = float(1.0)
-        tokens = __requests_per_second
-
-        # sleep for interval
-        #   the blow section breaks intervals apart into smaller chunks in order to smooth out bursting
-        #   for example, 8 rps can be broken down into: 2 requests / 250 ms
-        if __requests_per_second > 1:
-            for i in range(__requests_per_second-1, 1):
-                if __requests_per_second % i == 0:
-                    interval = 1 / float(i)
-                    tokens = __requests_per_second / i
-                    break
-        time.sleep(interval)
-
-        # check for poison pill
-        lock_bucket.acquire()
-        size = bucket.qsize()
-        shutdown = False
-        for i in range(size):
-            try:
-                token = bucket.get(block=False)
-                if 'shutdown' == token:
-                    shutdown = True
-                    break
-                else:
-                    bucket.put(token)
-            except:
-                pass
-        if shutdown:
-            break
-
-        # don't let the bucket exceed token capacity
-        while bucket.qsize() < min(size + tokens, __requests_per_second):
-            bucket.put('token')
-        lock_bucket.release()
+        # get image URL entry to process
+        entry = None
+        try:
+            entry = queue.get(block=False)
+        except:
+            pass
+        if entry:
+            image_id = entry['id']
+            img_url = entry['url']
+            model_id = entry['model']
+            if img_url == 'shutdown':
+                print('thread shutting down')
+                break
+            params = __PARAMS.copy()  # note the module variables as defined in restb/sdk/__init__.py
+            params['client_key'] = client_key
+            params['image_url'] = img_url
+            params['model_id'] = model_id
+            endpoint = __ENDPOINT
+            start_time = now_millis()
+            resp = service(url=url, endpoint=endpoint, params=params)
+            end_time = now_millis()
+            msg = '[{http}] thread [{thread}] {msg}'
+            if resp.status_code == 200:
+                vals = json.loads(resp.text)
+                results.put(dict(id=image_id, model=model_id, result=vals['response']))
+                print(msg.format(
+                    http=resp.status_code,
+                    thread=mp.current_process().name,
+                    msg='processed request in [' + str(total) + '] ms')
+                )
+            elif resp.status_code == 429:
+                # handle over-rate limit retrying
+                print(msg.format(
+                    http=resp.status_code,
+                    thread=mp.current_process().name,
+                    msg='surpassed rate limit, trying again')
+                )
+                # re-queue entry and try again, then sleep for ideal average time between requests
+                queue.put(entry)
+                time.sleep(1 / float(__requests_per_second))
+        else:
+            time.sleep(1)
 ```
-Like the other thread functions above, it looks for a 'poison pill' control signal to shutdown, but it also puts tokens into the bucket queue, with a cap of no higher than the allotted rps rate. It also doesn't simply put in the maximum allotted tokens each second; it tries to divide it into smaller chunks in order to smooth out request bursting. Doing this maintains a smoother overall request rate and lower response time latencies (which yields better overall throughput). For example, with a rate of 12 rps, it will actually end up putting in 2 tokens every 1/6 of a second, which makes for much smoother response handling than 12 tokens (at once) every second.
+The above function `image_process_thread` is designed to be used as a python multiprocessing process or thread. For additional information about python multiprocessing, please refer to their [documentation](https://docs.python.org/3/library/multiprocessing.html). The general algorithm for the above is as follows:
+1. Continuously loop until signaled to exit.
+2. Within the loop, check for queued units of work to do via the `queue` object (which is of type multiprocessing.Queue).
+3. If there are not any units of work to process within the `queue`, sleep for a second and continue to the next loop iteration (thereby restarting from step 2).
+4. If there is an entry in the `queue` (namely, a combination of `image_url` and `model_id`), make the API callout just like in the basic example.
+5. This time, we need to check HTTP response code.
 
-We also need to start and stop the `bucket_refill_thread` just like the other threads in the `test_api` function:
+    a. if it's a `429`, sleep for an arbitrary amount of time (recommended 1 / `n` threads).
+
+    b. if it's a `200` success code, process the response. In this example, we simply print out the response and put it into a `results` queue.
+
+So now we have the implementing code that each thread will run, but we still need to invoke the threads (or processes), so let's add a function to spawn (and clean up) all the necessary threads. Add the following function to our new python script:
 ```python
-...
-    #   first start bucket refill thread
-    refill_thread = mp.Process(target=bucket_refill_thread, args=(lock_bucket, bucket))
-    refill_thread.start()
+def test_api(client_key):
+
+    # 1. create test image data and both processing and result queues
+    urls = ['https://demo.restb.ai/images/demo/demo-1.jpg',
+            'https://demo.restb.ai/images/demo/demo-2.jpg',
+            'https://demo.restb.ai/images/demo/demo-3.jpg',
+            'https://demo.restb.ai/images/demo/demo-4.jpg',
+            'https://demo.restb.ai/images/demo/demo-5.jpg',
+            'https://demo.restb.ai/images/demo/demo-6.jpg']
+    queue = mp.Queue()
+    image_id = 1
+    for url in urls:
+        for model in __MODELS:
+            queue.put(dict(id=image_id, url=url, model=model))
+        image_id += 1
+    results = mp.Queue()
+
+    # 2. Pick which API endpoint to use (US vs. EU)
+    url = __URL_US
+
+    # 3. Define concurrency specific objects
+    # TBD later
+
+    # 4. Spawn processes/threads to process the images in the queue
     pool = []
-    for i in range(__requests_per_second * __waiting_threads):  # waiting threads to keep the pipeline full
+    for i in range(__requests_per_second):
         # pass in necessary parameters to thread, including client key, etc.
         p = mp.Process(target=image_process_thread,
                        args=(url, client_key, queue, results,
-                             lock_stats, counter, avg_req_time, time_start, time_end,
-                             lock_bucket, bucket))
+                             lock_stats, counter, avg_req_time, time_start, time_end))
         pool.append(p)
         p.start()
-...
+
     # 5. clean-up after queue has been processed with "poison pill"
     while not queue.empty():
         # wait for queue to be processed
@@ -101,67 +124,109 @@ We also need to start and stop the `bucket_refill_thread` just like the other th
     for p in pool:
         # enforce clean shutdown of threads
         p.join()
-    # stop bucket refill thread
-    bucket.put('shutdown')
-    refill_thread.join()
-...
-```
-Note that we also multiply the number of allotted threads by the previously defined `__waiting_threads` multiplier in order to spawn numerous waiting threads in order to maximize our client's throughput. We also add our new bucket (and corresponding mutex) to our existing `image_process_thread` invocation loop.
 
-The `image_process_thread` can now be enhanced to utilize these new rate limiting constructs:
+    # 6. finally, return accumulated results
+    return results
+```
+The above `test_api()` function essentially functions as follows:
+1. Create a sample queue of work. This queue consists of `image_url`s in conjunction with individual solutions to test (currently all 6 applicable solutions for real estate, so with 6 `image_url`s that makes for 36 entries total).
+2. After setting necessary parameters, spawn as many threads / processes as there are allotted requests per second (e.g. if allotted `5` rps, spawn 5 threads).
+3. This function acts as the main thread, which should sleep until all entries in the queue are processed. Given that this is an example, once all entries in the queue are processed, the main thread will put "poison pills" into the queue, which are simply messages for the processing threads to properly shut down.
+4. The final thing it does is returns the accumulated results queue.
+
+The last missing components are to add a `run()` function to print out the results and invoke it from the previously created `run.py` script:
+
+`run()` function:
+```python
+def run(client_key):
+    output = test_api(client_key)
+    print('\n\nFinal results queue:')
+    results = {}
+    while not output.empty():
+        # accumulate differing solution results for an image ID together
+        result = output.get()
+        if result['id'] not in results:
+            results[result['id']] = {result['model']: result['result']}
+        else:
+            results[result['id']][result['model']] = result['result']
+    for i in range(len(results.keys())):
+        for k, v in sorted(results[i+1].items()):
+            print('[{id}] [{model}] {res}'.format(id=i+1, model=k, res=v))
+```
+
+`run.py` (below ):
+```python
+if __name__ == '__main__':
+    client_key = 'YOUR_CLIENT_KEY_HERE'
+    print('1. running basic example')
+    basic.run(client_key)
+    print('2. running multipredict example')
+    multipredict.run(client_key)
+    print('3. running simple rate limiting example')
+    rate_limiting_simple.run(client_key)
+```
+
+At this point, we have a functioning, rate-limited client that actually works for both the newer APIGW requests-per-second rate limiting approach as well as the older "concurrent threads" approach. However, we can't glean anything meaningful about this approach from a performance perspective as-is, so let's add some statistics tracking:
+
+`image_process_thread`:
 ```python
 def image_process_thread(url, client_key, queue, results,
-                         lock_stats, counter, avg_req_time, time_start, time_end,
-                         lock_bucket, bucket):
-    while True:
-        # acquire token in order to process
-        lock_bucket.acquire()
-        token = None
-        try:
-            token = bucket.get(block=False)  # don't do anything with the token, just remove it, as it acts as our "access rights"
-        except:
-            pass
-        # first release lock
-        lock_bucket.release()
-        # then proceed or sleep
-        if not token:
-            time.sleep(1 / float(__requests_per_second))
-            continue
-        # get image URL entry to process
+                         lock_stats, counter, avg_req_time, time_start, time_end):
 ...
-```
-Note that similarly to how the earlier implementation handled `429`s, if a token is not available for the processing thread, sleep for an arbitrary 1 / *`n`* seconds (where *`n`* is requests per seconds).
-
-We also don't need to explicitly sleep if we get a `429` code, we can remove the previously existing `time.sleep()` calls:
-```python
-...
-            elif resp.status_code == 429:
-                # handle over-rate limit retrying
+            if resp.status_code == 200:
+                vals = json.loads(resp.text)
+                results.put(dict(id=image_id, model=model_id, result=vals['response']))
+                total = end_time - start_time
                 print(msg.format(
                     http=resp.status_code,
                     thread=mp.current_process().name,
-                    msg='surpassed rate limit, trying again')
+                    msg='processed request in [' + str(total) + '] ms')
                 )
-                # re-queue entry and try again
-                queue.put(entry)
+                # increment counter
+                lock_stats.acquire()
+                counter.value += 1
+                avg_req_time.value += total
+                if start_time < time_start.value:
+                    time_start.value = start_time
+                if end_time > time_end.value:
+                    time_end.value = end_time
+                lock_stats.release()
+            elif resp.status_code == 429:
 ...
 ```
 
-Finally, let's add this 3rd implementation to our existing `run.py` test runner:
+`test_api`:
 ```python
 ...
-    print('3. running robust rate limiting example')
-    rate_limiting_robust.run(client_key)
+    # 3. Define concurrency specific objects
+    # stats objects
+    lock_stats = mp.Lock()
+    counter = mp.Value('i', 0)
+    avg_req_time = mp.Value('f', 0)
+    time_start = mp.Value('f', 999999999999999)
+    time_end = mp.Value('f', 0)
+...
+    for i in range(__requests_per_second):
+        # pass in necessary parameters to thread, including client key, etc.
+        p = mp.Process(target=image_process_thread,
+                       args=(url, client_key, queue, results,
+                             lock_stats, counter, avg_req_time, time_start, time_end))
+        pool.append(p)
+        p.start()
+...
+    # 6. finally, return accumulated results
+    total = time_end.value - time_start.value
+    print('[{requests}] requests processed in [{seconds}] seconds with average time [{time}] ms, total throughput: [{throughput}] rps'.format(
+        requests=counter.value,
+        seconds=str(round(total / 1000.0, 1)),
+        time=str(round(avg_req_time.value / counter.value, 0)),
+        throughput=str(round(counter.value / (total / 1000.0), 2))
+    ))
+    return results
 ```
-Now if you run the test suite, you should see higher throughput for this more robust implementation, such as:
-```
-[60] requests processed in [16.0] seconds with average time [1033.0] ms, total throughput: [3.75] rps
-```
+Note that the stats objects contain several multiprocessing concurrency constructs, including `lock_stats` which is a `Lock` object that functions as a mutex, and several `Value` objects which are objects designed to be shared across multiprocessing processes/threads
 
-And that's it! At this point, we have implemented a basic client, a simple rate-limited client, and a more robust, optimized rate-limited client that implements the token-bucket algorithm.
-
-If you run into any issues or have any suggestions with the code examples, please feel free to create an issue in GitHub! Thanks for reading our tutorial!
-
+At this point, in addition to a lot of logging output, running the `restb.examples.run` command should yield (in addition to lots of debugging output) some performance numbers like the following:
 ```
-exit
+[36] requests processed in [11.4] seconds with average time [1164.0] ms, total throughput: [3.14] rps
 ```
