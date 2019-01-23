@@ -83,4 +83,4 @@ And finally to run this, just execute the following command again:
 python3 -m restb.examples.run
 ```
 
-And that's it! At this point, you have a functional client that can successfully integrate with our API calling a single solution! Navigate onwards to [part 2](https://github.com/restbai/sdk/wiki/Python-SDK-Tutorial-Part-2) to learn how to enhance this basic client with concurrent rate limiting.
+And that's it! At this point, you have a functional client that can successfully integrate with our API calling! Navigate onwards to [part 3](https://github.com/restbai/sdk/wiki/Python-SDK-Tutorial-Part-2) to learn how to enhance this basic client with concurrent rate limiting.
