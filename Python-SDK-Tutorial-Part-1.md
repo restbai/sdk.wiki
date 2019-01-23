@@ -7,7 +7,7 @@ So how can a developer integrate with our API? It's very simple! In this tutoria
 To start with, let's see what an API request looks like; here's an example:
 
 ```
-https://api-us.restb.ai/vision/v1/classify?client_key=YOUR_CLIENT_KEY_HERE&model_id=real_estate_global_v2&image_url=https://demo.restb.ai/images/demo/demo-1.jpg
+https://api-us.restb.ai/vision/v2/predict?client_key=YOUR_CLIENT_KEY_HERE&model_id=real_estate_global_v2&image_url=https://demo.restb.ai/images/demo/demo-1.jpg
 ```
 
 What does the above mean? Let's break it down:
@@ -20,15 +20,15 @@ This is the base URL path for our API service, which is based on the same indust
 
 2. The API context:
 ```
-/vision/v1
+/vision/v2
 ```
-This is the context for our API. It contains `/api` in the path followed by a version identifier (for now just `v1`)
+This is the context for our API. It contains `/vision` in the path followed by a version identifier (for now just `v2`)
 
 3. The API endpoint:
 ```
-classify
+predict
 ```
-This is the API endpoint which determines what kind of solution is being run.
+This is the API endpoint which allows the user to use every Computer Vision solution that Restb.ai has.
 
 4. Parameters:
 ```
@@ -84,29 +84,37 @@ Once the above folders and files are created, we are ready to starting writing s
 ```python
 __URL_EU = 'https://api-eu.restb.ai'
 __URL_US = 'https://api-us.restb.ai'
-__MODELS = {
-    'real_estate_global_v2': '/vision/v1/classify',
-    're_styles': '/vision/v1/classify',
-    're_features_v3': '/vision/v1/segmentation',
-    're_logo': '/vision/v1/segmentation',
-    're_privacy': '/vision/v1/segmentation',
-    'blurry': '/vision/v1/blurry'
-}
+__ENDPOINT = '/vision/v2/predict'
+__ENDPOINT_MULTIPREDICT = '/vision/v2/multipredict'
+__MODELS = [
+    'real_estate_global_v2',
+    're_styles',
+    're_features_v3',
+    're_logo',
+    're_appliances',
+    're_compliance',
+    're_cond_bathroom',
+    're_cond_kitchen',
+    'blurry'
+]
 __PARAMS = {
     'client_key': None,
     'model_id': None,
-    'image_url': None
+    'image_url': None,
+    'image_base64': None
 }
 
 
 __all__ = [
     '__URL_EU',
     '__URL_US',
+    '__ENDPOINT',
+    '__ENDPOINT_MULTIPREDICT',
     '__MODELS',
     '__PARAMS'
 ]
 ```
-The URL variables define our two available, region-specific URL bases. You should use the URL base appropriate for your region, or rather, whichever has the lowest latency to your target image server. We have also provided a dictionary listing of our currently available models, along with their corresponding endpoint mapping. Finally, there is also a list of the required parameters as described above for your convenience.
+The URL variables define our two available, region-specific URL bases. You should use the URL base appropriate for your region, or rather, whichever has the lowest latency to your target image server. The two different endpoints have been described as well. We have also provided a dictionary listing of our currently available models. Finally, there is also a list of the required parameters as described above for your convenience.
 
 Once the variables are defined, let's create a simple service callout helper in `api.py`:
 ```python
@@ -144,7 +152,7 @@ def test_api(client_key):
 
     # 2. Determine which solution (API and model) to use
     model_id = 're_features_v3'  # from list of keys from __MODELS
-    endpoint = __MODELS[model_id]
+    endpoint = __ENDPOINT
     params['model_id'] = model_id
 
     # 3. Insert in your client_key
@@ -164,7 +172,7 @@ def run(client_key):
 ```
 This is a pretty simple use case, so let's break it down:
 1. First, we pick a URL to test against.
-2. Next, we define which solution we want to test by specifying the `model_id` and its corresponding endpoint as specified in the __MODELS dictionary in `restb/sdk/__init__.py`.
+2. Next, we define which solution we want to test by specifying the `model_id`.
 3. We also need to specify our `client_key` parameter in order to authenticate against our API.
 4. Then, we specify what image we want to test with by assigning the `image_url` parameter.
 5. We finish by calling our previously defined `service()` function as declared in `restb/sdk/api.py`.
