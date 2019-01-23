@@ -139,7 +139,6 @@ We also don't need to explicitly sleep if we get a `429` code, we can remove the
                 # handle over-rate limit retrying
                 print(msg.format(
                     http=resp.status_code,
-                    limit=resp.headers['X-RateLimit-Remaining-second'],
                     thread=mp.current_process().name,
                     msg='surpassed rate limit, trying again')
                 )
