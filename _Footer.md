@@ -1,1 +1,1 @@
-© 2018 Restb.ai [Mercurio Platform SL]. All rights reserved.
+© 2019 Restb.ai [Mercurio Platform SL]. All rights reserved.
