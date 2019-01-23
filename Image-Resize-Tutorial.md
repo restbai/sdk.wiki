@@ -25,10 +25,10 @@ Once the SDK / tutorial code has been cloned, please refer to the `restb/example
 For example purposes, the first thing we will do is download and load a test image to resize:
 
 ```python
-    # 1. first download and load image
-    response = requests.get(url='https://demo.restb.ai/images/demo/demo-2.jpg')
-    image = Image.open(BytesIO(response.content))
-    print("Original image dimensions: {}".format(image.size))
+# 1. first download and load image
+response = requests.get(url='https://demo.restb.ai/images/demo/demo-2.jpg')
+image = Image.open(BytesIO(response.content))
+print("Original image dimensions: {}".format(image.size))
 ```
 
 Just like with our Python SDK Tutorial, we will leverage the `requests.py` library to send HTTP requests. In addition, we now utilize the `Pillow` implementation of `PIL` for generic image processing, including resizing and saving images. The above sample code simply downloads a test image from Restb.ai and loads it with the Pillow library.
@@ -36,9 +36,9 @@ Just like with our Python SDK Tutorial, we will leverage the `requests.py` libra
 Then all we need to do is invoke our SDK's resize function:
 
 ```python
-    # 2. then invoke the API resize function
-    resized_image = resize_image(image)
-    print("New resized dimensions: {}".format(resized_image.size))
+# 2. then invoke the API resize function
+resized_image = resize_image(image)
+print("New resized dimensions: {}".format(resized_image.size))
 ```
 
 That's all you need to do to resize images using our SDK. However, if you are using a language not covered by our SDK, let's break down what the `api.resize_image()` function actually does:
@@ -51,24 +51,24 @@ def resize_image(image):
     factor = small / 600 if small > 600 else 1.0
     resize_dimensions = int(x / factor), int(y / factor)
 
-    # resize (using BICUBIC resampling/interpolation)
-    image = image.resize(resize_dimensions, resample=Image.BICUBIC)
+    # resize (using LANCZOS resampling/interpolation)
+    image = image.resize(resize_dimensions, resample=Image.LANCZOS)
     return image
 ```
 
 The first thing it does is calculate new dimensions to resize to. At a minimum, the smallest edge of an image (could be width or height) should ideally be approximately 600 pixels. To do this, the code first finds the smallest edge:
 
 ```python
-    small = min(x, y)
+small = min(x, y)
 ```
 
 It then calculates a factor (divisor) to divide by in order to derive the final resolution, while retaining aspect ratio. It also doesn't actually decrease the image size unless the smallest edge is smaller than 600 pixels:
 
 ```python
-    factor = small / 600 if small > 600 else 1.0
+factor = small / 600 if small > 600 else 1.0
 ```
 
-Finally, we call the `Image.resize()` function with our new target dimensions. The most important detail here is that we are using Bicubic Interpolation / Resampling. This is critical for retaining image quality and details during the `Image.resize()` operation. This has a potentially high impact on our Computer Vision API service, so it's important to specify the algorithm directly.
+Finally, we call the `Image.resize()` function with our new target dimensions. The most important detail here is that we are using Lanczos Interpolation / Resampling. This is critical for retaining image quality and details during the `Image.resize()` operation. This has a potentially high impact on our Computer Vision API service, so it's important to specify the algorithm directly.
 
 One additional factor to consider when resizing images is how to encode the image before sending it to our API service. Our general recommendation is to re-encode the image as a high quality JPEG before sending it. The `api.resize_image_path()` function in our SDK specifies best practices when saving an image:
 
