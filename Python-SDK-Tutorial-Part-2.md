@@ -42,17 +42,16 @@ def image_process_thread(url, client_key, queue, results):
             params['client_key'] = client_key
             params['image_url'] = img_url
             params['model_id'] = model_id
-            endpoint = __MODELS[model_id]
+            endpoint = __ENDPOINT
             start_time = now_millis()
             resp = service(url=url, endpoint=endpoint, params=params)
             end_time = now_millis()
-            msg = '[{http}] <{limit}> thread [{thread}] {msg}'
+            msg = '[{http}] thread [{thread}] {msg}'
             if resp.status_code == 200:
                 vals = json.loads(resp.text)
                 results.put(dict(id=image_id, model=model_id, result=vals['response']))
                 print(msg.format(
                     http=resp.status_code,
-                    limit=resp.headers['X-RateLimit-Remaining-second'],
                     thread=mp.current_process().name,
                     msg='processed request in [' + str(total) + '] ms')
                 )
@@ -60,7 +59,6 @@ def image_process_thread(url, client_key, queue, results):
                 # handle over-rate limit retrying
                 print(msg.format(
                     http=resp.status_code,
-                    limit=resp.headers['X-RateLimit-Remaining-second'],
                     thread=mp.current_process().name,
                     msg='surpassed rate limit, trying again')
                 )
@@ -74,7 +72,7 @@ The above function `image_process_thread` is designed to be used as a python mul
 1. Continuously loop until signaled to exit.
 2. Within the loop, check for queued units of work to do via the `queue` object (which is of type multiprocessing.Queue).
 3. If there are not any units of work to process within the `queue`, sleep for a second and continue to the next loop iteration (thereby restarting from step 2).
-4. If there is an entry in the `queue`(namely, a combination of `image_url` and `model_id`), make the API callout just like in the basic example.
+4. If there is an entry in the `queue` (namely, a combination of `image_url` and `model_id`), make the API callout just like in the basic example.
 5. This time, we need to check HTTP response code.
 
     a. if it's a `429`, sleep for an arbitrary amount of time (recommended 1 / `n` threads).
@@ -95,7 +93,7 @@ def test_api(client_key):
     queue = mp.Queue()
     image_id = 1
     for url in urls:
-        for model in __MODELS.keys():
+        for model in __MODELS:
             queue.put(dict(id=image_id, url=url, model=model))
         image_id += 1
     results = mp.Queue()
@@ -111,7 +109,8 @@ def test_api(client_key):
     for i in range(__requests_per_second):
         # pass in necessary parameters to thread, including client key, etc.
         p = mp.Process(target=image_process_thread,
-                       args=(url, client_key, queue, results))
+                       args=(url, client_key, queue, results,
+                             lock_stats, counter, avg_req_time, time_start, time_end))
         pool.append(p)
         p.start()
 
@@ -178,7 +177,6 @@ def image_process_thread(url, client_key, queue, results,
                 total = end_time - start_time
                 print(msg.format(
                     http=resp.status_code,
-                    limit=resp.headers['X-RateLimit-Remaining-second'],
                     thread=mp.current_process().name,
                     msg='processed request in [' + str(total) + '] ms')
                 )
