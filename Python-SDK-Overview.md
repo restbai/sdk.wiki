@@ -6,7 +6,7 @@ The goal of this tutorial is to demonstrate how to properly and efficiently inte
 
 We offer a simple, rate-limited RESTful HTTP API that is easy to integrate with in any programming language. It is also stateless, which significantly simplifies integration needs.
 
-You can request a trial API key from our [website](https://restb.ai/trial-api-key/). By default, this trial key allows for up to 5,000 requests at a rate of 1 request per second. If you need to make more requests or need higher concurrency throughput, please [contact us](mailto:sales@restb.ai)
+You can request a trial API key from our [website](https://restb.ai/contact/get-a-quote/). By default, this trial key allows for up to 5,000 requests at a rate of 1 request per second. If you need to make more requests or need higher concurrency throughput, please [contact us](mailto:sales@restb.ai)
 
 ### References
 
