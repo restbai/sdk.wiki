@@ -87,15 +87,13 @@ __URL_US = 'https://api-us.restb.ai'
 __ENDPOINT = '/vision/v2/predict'
 __ENDPOINT_MULTIPREDICT = '/vision/v2/multipredict'  # We'll talk more about this later
 __MODELS = [
-    'real_estate_global_v2',
+    're_roomtype_global_v2',
     're_styles',
     're_features_v3',
     're_logo',
-    're_appliances',
+    're_appliances_v2',
     're_compliance',
-    're_cond_bathroom',
-    're_cond_kitchen',
-    'blurry'
+    're_condition'
 ]
 __PARAMS = {
     'client_key': None,
