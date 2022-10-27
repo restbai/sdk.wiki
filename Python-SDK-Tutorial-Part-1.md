@@ -7,7 +7,7 @@ So how can a developer integrate with our API? It's very simple! In this tutoria
 To start with, let's see what an API request looks like; here's an example:
 
 ```
-https://api-us.restb.ai/vision/v2/predict?client_key=YOUR_CLIENT_KEY_HERE&model_id=real_estate_global_v2&image_url=https://demo.restb.ai/images/demo/demo-1.jpg
+https://api-us.restb.ai/vision/v2/predict?client_key=YOUR_CLIENT_KEY_HERE&model_id=re_roomtype_global_v2&image_url=https://demo.restb.ai/images/demo/demo-1.jpg
 ```
 
 What does the above mean? Let's break it down:
@@ -33,7 +33,7 @@ This is the API endpoint which allows the user to use a single Computer Vision s
 4. Parameters:
 ```
 client_key=YOUR_CLIENT_KEY_HERE
-model_id=real_estate_global_v2
+model_id=re_roomtype_global_v2
 image_url=https://demo.restb.ai/images/demo/demo-6.jpg
 ```
 These are the required parameters that are necessary for every API request. They are used as follows:
@@ -89,11 +89,10 @@ __ENDPOINT_MULTIPREDICT = '/vision/v2/multipredict'  # We'll talk more about thi
 __MODELS = [
     're_roomtype_global_v2',
     're_exterior_styles',
-    're_features_v3',
+    're_features_v4',
     're_logo',
-    're_appliances_v2',
-    're_compliance',
-    're_condition'
+    're_compliance_v2',
+    're_condition_r1r6_global'
 ]
 __PARAMS = {
     'client_key': None,
@@ -149,7 +148,7 @@ def test_api(client_key):
     url = __URL_US
 
     # 2. Determine which solution (API and model) to use
-    model_id = 're_features_v3'  # from list of keys from __MODELS
+    model_id = 're_features_v4'  # from list of keys from __MODELS
     endpoint = __ENDPOINT
     params['model_id'] = model_id
 
